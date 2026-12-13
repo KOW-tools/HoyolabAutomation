@@ -33,7 +33,7 @@ fun VerificationDialog(
     otpSending: Boolean,
     otpError: String?,
     onVerificationCodeChange: (String) -> Unit,
-    onSendOtp: () -> Unit,
+    onResendOtp: () -> Unit,
     onVerifyEmail: () -> Unit,
     onDismiss: () -> Unit,
     onResetLoginState: () -> Unit
@@ -70,7 +70,7 @@ fun VerificationDialog(
                 )
 
                 Button(
-                    onClick = onSendOtp,
+                    onClick = onResendOtp,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !otpSending && otpCountdown == 0 && loginState !is SetupViewModel.LoginState.Loading
                 ) {
@@ -79,7 +79,7 @@ fun VerificationDialog(
                     } else if (otpCountdown > 0) {
                         Text(otpCountdown.toString())
                     } else {
-                        Text(stringResource(R.string.setup_verification_send_otp))
+                        Text(stringResource(R.string.setup_verification_resend_otp))
                     }
                 }
 

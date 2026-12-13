@@ -241,7 +241,9 @@ class SetupViewModel(context: Context) : ViewModel() {
                         },
                         onEmailVerificationNeeded = { ticket ->
                             // Show the verification dialog and wait for the user.
-                            // No OTP is sent until sendOtp() is triggered by a tap.
+                            // The server already emailed the code when it issued
+                            // the ticket; resendOtp() only requests another one.
+                            startOtpCountdown()
                             withContext(Dispatchers.Main) {
                                 pendingActionTicket = ticket
                                 _loginState.value = LoginState.EmailVerificationRequired("Email verification required")
@@ -305,11 +307,12 @@ class SetupViewModel(context: Context) : ViewModel() {
     }
 
     /**
-     * Request the OTP email for the pending action ticket. Triggered only by
-     * the "Send OTP" button; the button is then disabled while a 60s
-     * cooldown counts down.
+     * Resend the OTP email for the pending action ticket. The server
+     * already sent the first code with the ticket, so this is triggered
+     * only by the "Resend OTP" button; the button is disabled while a
+     * 60s cooldown counts down (started when the ticket arrives).
      */
-    fun sendOtp() {
+    fun resendOtp() {
         val ticket = pendingActionTicket ?: return
         if (_otpSending.value || _otpCountdown.value > 0) return
         _otpError.value = null
@@ -318,7 +321,7 @@ class SetupViewModel(context: Context) : ViewModel() {
             _otpSending.value = true
             try {
                 withContext(Dispatchers.IO) {
-                    authClient.sendVerificationEmail(ticket) { session ->
+                    authClient.resendVerificationEmail(ticket) { session ->
                         // Keep loginState as EmailVerificationRequired so the
                         // verification dialog stays visible under the captcha.
                         withContext(Dispatchers.Main) {
@@ -407,7 +410,7 @@ class SetupViewModel(context: Context) : ViewModel() {
         val continuation = captchaContinuation
         captchaContinuation = null
         _captchaSession.value = null
-        // During an OTP send the sendOtp coroutine turns the resumed exception
+        // During an OTP resend the resendOtp coroutine turns the resumed exception
         // into otpError; keep loginState untouched so the dialog stays open.
         val duringOtpSend = _otpSending.value
         if (continuation != null && continuation.isActive) {

@@ -30,8 +30,9 @@ class HoyoLabAuthClient(
      * @param deviceName Device name for identification
      * @param deviceModel Device model/OS name
      * @param onEmailVerificationNeeded Suspend callback that receives the pending
-     * action ticket and returns the verification code. No OTP email is sent
-     * automatically; the caller decides when to call [sendVerificationEmail].
+     * action ticket and returns the verification code. The server emails
+     * the code when it issues the ticket; [resendVerificationEmail] is only
+     * for requesting another one.
      * @return CompleteCookie containing all authentication tokens
      * @throws AuthException if authentication fails
      */
@@ -403,13 +404,15 @@ class HoyoLabAuthClient(
     // Email verification helper functions
 
     /**
-     * Request that an OTP email be sent for the given action ticket.
-     * Called explicitly by the user (not automatically by [authenticate]).
+     * Request another OTP email for the given action ticket. The first
+     * email is sent by the server when it issues the ticket, so this is
+     * only needed to resend. Called explicitly by the user (not
+     * automatically by [authenticate]).
      * A Geetest challenge may be requested via [onCaptchaVerificationNeeded].
      * Duplicate sends (-3206) are treated as success because the email may
      * already be in the user's inbox.
      */
-    suspend fun sendVerificationEmail(
+    suspend fun resendVerificationEmail(
         ticket: ActionTicket,
         onCaptchaVerificationNeeded: suspend (CaptchaSession) -> String
     ) {
