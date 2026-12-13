@@ -232,7 +232,7 @@ fun SetupScreen(
             otpSending = otpSending,
             otpError = otpError,
             onVerificationCodeChange = { viewModel.updateVerificationCode(it) },
-            onSendOtp = { viewModel.sendOtp() },
+            onResendOtp = { viewModel.resendOtp() },
             onVerifyEmail = { viewModel.verifyEmail() },
             onDismiss = { viewModel.cancelLogin() },
             onResetLoginState = { viewModel.resetLoginState() }

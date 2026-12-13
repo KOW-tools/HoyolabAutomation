@@ -116,5 +116,5 @@
     <string name="setup_verification_subtitle">Enter the verification code sent to your email:</string>
     <string name="setup_verification_code_label">Verification Code</string>
     <string name="setup_verification_button">Verify</string>
-    <string name="setup_verification_send_otp">Send OTP</string>
+    <string name="setup_verification_resend_otp">Resend OTP</string>
 </resources>
