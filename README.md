@@ -20,6 +20,7 @@ An Android app to automate your daily HoYoLAB check-ins.
 - **Zenless Zone Zero**
 - **Honkai Impact 3rd**
 - **Tears of Themis**
+- **Petit Planet**
 
 ## Features
 
@@ -43,6 +44,7 @@ Automatically redeems active promo codes for supported games:
 - Honkai: Star Rail
 - Zenless Zone Zero
 - Tears of Themis
+- Petit Planet
 
 ### Notifications
 

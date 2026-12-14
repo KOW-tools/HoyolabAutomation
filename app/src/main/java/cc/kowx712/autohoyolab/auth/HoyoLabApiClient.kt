@@ -12,6 +12,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -21,12 +25,14 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-class HoyoLabApiClient(private val cookie: String) {
-    private val client = OkHttpClient.Builder()
+class HoyoLabApiClient(
+    private val cookie: String,
+    private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
         .writeTimeout(30, TimeUnit.SECONDS)
-        .build()
+        .build(),
+) {
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -102,9 +108,19 @@ class HoyoLabApiClient(private val cookie: String) {
     )
 
     @Serializable
+    private data class RedeemRequest(
+        val cdkey: String,
+        val uid: String,
+        val region: String,
+        val lang: String,
+        @SerialName("game_biz") val gameBiz: String,
+    )
+
+    @Serializable
     private data class RedeemResponse(
         val retcode: Int = 0,
         val message: String = "",
+        val data: JsonElement? = null,
     )
 
     class CookieExpiredException(message: String) : Exception(message)
@@ -468,56 +484,93 @@ class HoyoLabApiClient(private val cookie: String) {
         }
 
         try {
-            val url = endpoint.toHttpUrl().newBuilder()
-                .addQueryParameter("cdkey", code)
-                .addQueryParameter("uid", uid)
-                .addQueryParameter("region", region)
-                .addQueryParameter("lang", "en")
-                .addQueryParameter("game_biz", game.id)
-                .addQueryParameter("t", System.currentTimeMillis().toString())
-                .apply {
-                    if (game.redeemSlug == "genshin") {
-                        addQueryParameter("sLangKey", "en-us")
+            val request = if (game == HoyoGame.PetitPlanet) {
+                val requestBody = json.encodeToString(
+                    RedeemRequest(
+                        cdkey = code,
+                        uid = uid,
+                        region = region,
+                        lang = "en",
+                        gameBiz = game.id,
+                    )
+                ).toRequestBody("application/json; charset=utf-8".toMediaType())
+
+                val headers = Headers.Builder()
+                    .add("Cookie", cookie)
+                    .add("User-Agent", BROWSER_USER_AGENT)
+                    .add("Origin", PETIT_PLANET_ORIGIN)
+                    .add("Referer", "$PETIT_PLANET_ORIGIN/")
+                    .build()
+
+                Request.Builder()
+                    .url(endpoint)
+                    .headers(headers)
+                    .post(requestBody)
+                    .build()
+            } else {
+                val url = endpoint.toHttpUrl().newBuilder()
+                    .addQueryParameter("cdkey", code)
+                    .addQueryParameter("uid", uid)
+                    .addQueryParameter("region", region)
+                    .addQueryParameter("lang", "en")
+                    .addQueryParameter("game_biz", game.id)
+                    .addQueryParameter("t", System.currentTimeMillis().toString())
+                    .apply {
+                        if (game.redeemSlug == "genshin") {
+                            addQueryParameter("sLangKey", "en-us")
+                        }
                     }
+                    .build()
+
+                val headersBuilder = Headers.Builder()
+                    .add("Cookie", cookie)
+                    .add("User-Agent", BROWSER_USER_AGENT)
+                if (game.redeemSlug == "themis") {
+                    headersBuilder.add("Referer", "https://tot.hoyoverse.com/")
                 }
-                .build()
 
-            val headersBuilder = Headers.Builder()
-                .add("Cookie", cookie)
-                .add("User-Agent", BROWSER_USER_AGENT)
-            if (game.redeemSlug == "themis") {
-                headersBuilder.add("Referer", "https://tot.hoyoverse.com/")
+                Request.Builder()
+                    .url(url)
+                    .headers(headersBuilder.build())
+                    .get()
+                    .build()
             }
 
-            val request = Request.Builder()
-                .url(url)
-                .headers(headersBuilder.build())
-                .get()
-                .build()
+            client.newCall(request).execute().use { response ->
+                val body = response.body.string()
 
-            val response = client.newCall(request).execute()
-            val body = response.body.string()
+                if (!response.isSuccessful) {
+                    return@withContext RedeemResult.NetworkError(game.id, code)
+                }
 
-            if (!response.isSuccessful) {
-                return@withContext RedeemResult.NetworkError(game.id, code)
-            }
+                val redeemResponse = json.decodeFromString<RedeemResponse>(body)
 
-            val redeemResponse = json.decodeFromString<RedeemResponse>(body)
+                // A verification challenge can return retcode 0 without redeeming the code.
+                val shouldPopVerify = (redeemResponse.data as? JsonObject)
+                    ?.get("gee_test_param")
+                    ?.let { it as? JsonObject }
+                    ?.get("should_pop_verify")
+                    ?.let { it as? JsonPrimitive }
+                    ?.booleanOrNull == true
+                if (shouldPopVerify) {
+                    return@withContext RedeemResult.VerificationRequired(game.id, code)
+                }
 
-            when (redeemResponse.retcode) {
-                0 -> RedeemResult.Success(game.id, code)
-                -2017, -2018 -> RedeemResult.AlreadyRedeemed(game.id, code)
-                -2021, -2011 -> RedeemResult.LevelTooLow(game.id, code)
-                -2016 -> RedeemResult.Cooldown(game.id, code)
-                -1071, -1073, -1075, -100, -1000 ->
-                    RedeemResult.CredentialError(game.id, code, redeemResponse.message, redeemResponse.retcode)
+                when (redeemResponse.retcode) {
+                    0 -> RedeemResult.Success(game.id, code)
+                    -2017, -2018 -> RedeemResult.AlreadyRedeemed(game.id, code)
+                    -2021, -2011 -> RedeemResult.LevelTooLow(game.id, code)
+                    -2016 -> RedeemResult.Cooldown(game.id, code)
+                    -1071, -1073, -1075, -100, -1000 ->
+                        RedeemResult.CredentialError(game.id, code, redeemResponse.message, redeemResponse.retcode)
 
-                else -> RedeemResult.Failed(
-                    game.id,
-                    code,
-                    redeemResponse.message,
-                    redeemResponse.retcode
-                )
+                    else -> RedeemResult.Failed(
+                        game.id,
+                        code,
+                        redeemResponse.message,
+                        redeemResponse.retcode
+                    )
+                }
             }
         } catch (e: IOException) {
             Log.e(TAG, "redeemCode IO error for $code: ${e.message}")
@@ -544,6 +597,7 @@ class HoyoLabApiClient(private val cookie: String) {
 
     companion object {
         private const val TAG = "HoyoLabApiClient"
+        private const val PETIT_PLANET_ORIGIN = "https://petitplanet.hoyoverse.com"
         private const val BROWSER_USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36"
     }

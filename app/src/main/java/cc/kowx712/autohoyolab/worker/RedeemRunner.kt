@@ -37,8 +37,13 @@ class RedeemRunner(
                     is RedeemResult.NetworkError -> break
                     is RedeemResult.Cooldown -> break
                     is RedeemResult.CredentialError -> break
+                    is RedeemResult.VerificationRequired -> {
+                        Log.w(TAG, "${game.displayName}: Promo code redemption requires verification")
+                        break
+                    }
+
                     is RedeemResult.LevelTooLow -> Unit
-                    else -> {
+                    is RedeemResult.Success -> {
                         database.redeemedCodeDao().insert(
                             RedeemedCode(
                                 gameId = game.id,
@@ -47,9 +52,19 @@ class RedeemRunner(
                                 redeemedAt = System.currentTimeMillis(),
                             )
                         )
-                        if (result is RedeemResult.Success) {
-                            successCount++
-                        }
+                        successCount++
+                    }
+
+                    is RedeemResult.AlreadyRedeemed,
+                    is RedeemResult.Failed -> {
+                        database.redeemedCodeDao().insert(
+                            RedeemedCode(
+                                gameId = game.id,
+                                code = code,
+                                gameUid = role.gameUid,
+                                redeemedAt = System.currentTimeMillis(),
+                            )
+                        )
                     }
                 }
             }

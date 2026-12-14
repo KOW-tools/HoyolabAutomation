@@ -22,5 +22,7 @@ sealed class RedeemResult(open val gameId: String, open val code: String) {
         val retcode: Int?,
     ) : RedeemResult(gameId, code)
 
+    data class VerificationRequired(override val gameId: String, override val code: String) : RedeemResult(gameId, code)
+
     data class NetworkError(override val gameId: String, override val code: String) : RedeemResult(gameId, code)
 }
