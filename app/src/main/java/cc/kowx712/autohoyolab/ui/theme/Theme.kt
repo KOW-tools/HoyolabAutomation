@@ -8,8 +8,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
-import com.materialkolor.DynamicMaterialExpressiveTheme
 import com.materialkolor.PaletteStyle
+import com.materialkolor.dynamiccolor.ColorSpec
+import com.materialkolor.material3.DynamicMaterialExpressiveTheme
 
 private val Purple = Color(0xFF6750A4)
 
@@ -31,6 +32,7 @@ fun HoyolabAutomationTheme(
     DynamicMaterialExpressiveTheme(
         seedColor = Purple,
         style = PaletteStyle.TonalSpot,
+        specVersion = ColorSpec.SpecVersion.SPEC_2026,
         motionScheme = MotionScheme.expressive(),
         isDark = isDark,
         animate = true,
