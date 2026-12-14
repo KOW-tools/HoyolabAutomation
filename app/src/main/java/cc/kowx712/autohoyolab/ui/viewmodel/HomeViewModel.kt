@@ -8,6 +8,7 @@ import androidx.work.WorkManager
 import cc.kowx712.autohoyolab.auth.HoyoLabApiClient
 import cc.kowx712.autohoyolab.data.cookie.CookieStore
 import cc.kowx712.autohoyolab.data.local.AppDatabase
+import cc.kowx712.autohoyolab.data.local.GameProfilePreference
 import cc.kowx712.autohoyolab.data.model.HoyoGame
 import cc.kowx712.autohoyolab.data.model.HoyoGameRole
 import cc.kowx712.autohoyolab.worker.CheckInWork
@@ -49,6 +50,9 @@ class HomeViewModel(
 
     private val _selectedProfiles = MutableStateFlow<Map<String, String>>(emptyMap()) // gameId -> gameUid
     val selectedProfiles: StateFlow<Map<String, String>> = _selectedProfiles.asStateFlow()
+
+    private val _disabledGames = MutableStateFlow<Set<String>>(emptySet())
+    val disabledGames: StateFlow<Set<String>> = _disabledGames.asStateFlow()
 
     val isCheckInRunning: StateFlow<Boolean> = WorkManager.getInstance(applicationContext)
         .getWorkInfosForUniqueWorkFlow(CheckInWork.UNIQUE_WORK_NAME)
@@ -149,6 +153,9 @@ class HomeViewModel(
                         database.gameProfilePreferenceDao().getAllPreferences()
                     }
                     val preferenceMap = preferences.associate { it.gameId to it.selectedGameUid }
+                    _disabledGames.value = preferences
+                        .filter { it.isDisabled }
+                        .mapTo(mutableSetOf()) { it.gameId }
 
                     // If no preferences set, auto-select highest level for games with multiple servers
                     val gamesById = mappedGames.groupBy { it.first.id }
@@ -219,6 +226,7 @@ class HomeViewModel(
         _accountInfo.value = AccountState.NoCookie
         _gameRoles.value = null
         _selectedProfiles.value = emptyMap()
+        _disabledGames.value = emptySet()
     }
 
     private fun formatDate(timestamp: Long): String {
@@ -230,14 +238,33 @@ class HomeViewModel(
         viewModelScope.launch {
             withContext(Dispatchers.IO) {
                 database.gameProfilePreferenceDao().savePreference(
-                    cc.kowx712.autohoyolab.data.local.GameProfilePreference(
+                    GameProfilePreference(
                         gameId = gameId,
                         selectedRegion = region,
-                        selectedGameUid = gameUid
+                        selectedGameUid = gameUid,
+                        isDisabled = false
                     )
                 )
             }
             _selectedProfiles.value += (gameId to gameUid)
+            _disabledGames.value -= gameId
+        }
+    }
+
+    fun disableGame(gameId: String, gameUid: String, region: String) {
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                database.gameProfilePreferenceDao().savePreference(
+                    GameProfilePreference(
+                        gameId = gameId,
+                        selectedRegion = region,
+                        selectedGameUid = gameUid,
+                        isDisabled = true
+                    )
+                )
+            }
+            _selectedProfiles.value += (gameId to gameUid)
+            _disabledGames.value += gameId
         }
     }
 }

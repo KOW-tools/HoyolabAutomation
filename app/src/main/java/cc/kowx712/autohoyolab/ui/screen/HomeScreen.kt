@@ -119,6 +119,7 @@ fun HomeScreen(
     val isLoadingGames by viewModel.isLoadingGames.collectAsStateWithLifecycle()
     val lastLogs by viewModel.lastLogs.collectAsStateWithLifecycle()
     val selectedProfiles by viewModel.selectedProfiles.collectAsStateWithLifecycle()
+    val disabledGames by viewModel.disabledGames.collectAsStateWithLifecycle()
     val isCheckInActive by viewModel.isCheckInRunning.collectAsStateWithLifecycle()
 
     var showLogoutDialog by remember { mutableStateOf(false) }
@@ -261,6 +262,7 @@ fun HomeScreen(
                         val gameId = game.id
                         val profiles = gamesById[gameId].orEmpty()
                         val selectedGameUid = selectedProfiles[gameId]
+                        val isDisabled = gameId in disabledGames
                         val selectedRole = profiles
                             .firstOrNull { it.second.gameUid == selectedGameUid }
                             ?.second
@@ -274,11 +276,15 @@ fun HomeScreen(
                             GameRoleCard(
                                 role = selectedRole,
                                 profiles = profiles.map { it.second },
+                                isDisabled = isDisabled,
                                 index = index,
                                 count = uniqueGames.size,
                                 lastLog = lastLogs[gameId],
                                 onSelectProfile = { selected ->
                                     viewModel.selectProfile(gameId, selected.gameUid, selected.region)
+                                },
+                                onDisable = {
+                                    viewModel.disableGame(gameId, selectedRole.gameUid, selectedRole.region)
                                 },
                             )
                         }
@@ -500,16 +506,18 @@ fun AccountStatusCard(
 fun GameRoleCard(
     role: HoyoGameRole,
     profiles: List<HoyoGameRole>,
+    isDisabled: Boolean,
     index: Int,
     count: Int,
     lastLog: String?,
     onSelectProfile: (HoyoGameRole) -> Unit,
+    onDisable: () -> Unit,
 ) {
     val game = HoyoGame.fromGameBiz(role.gameBiz)
     val gameIconRes = game?.imageResId ?: R.drawable.img_hoyolab
     val haptic = LocalHapticFeedback.current
-    val hasMultipleServers = profiles.size > 1
     val safeIndex = profiles.indexOfFirst { it.gameUid == role.gameUid }.coerceAtLeast(0)
+    val menuItemCount = profiles.size + 1
 
     var expanded by remember { mutableStateOf(false) }
     var pressOffset by remember { mutableStateOf(IntOffset.Zero) }
@@ -519,7 +527,7 @@ fun GameRoleCard(
             modifier = Modifier.trackPressPosition {
                 pressOffset = IntOffset(it.x.toInt(), it.y.toInt())
             },
-            onClick = { if (hasMultipleServers) expanded = true },
+            onClick = { expanded = true },
             shapes = defaultSegmentedShape(index = index, count = count),
             colors = defaultSegmentedColors(),
             verticalAlignment = Alignment.CenterVertically,
@@ -535,8 +543,12 @@ fun GameRoleCard(
             },
             trailingContent = {
                 Text(
-                    text = role.regionName,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = if (isDisabled) stringResource(R.string.home_game_disabled) else role.regionName,
+                    color = if (isDisabled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     style = MaterialTheme.typography.labelMediumEmphasized,
                 )
             },
@@ -559,33 +571,49 @@ fun GameRoleCard(
             }
         )
 
-        if (hasMultipleServers) {
-            ExpressiveMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                anchorOffset = pressOffset,
-            ) {
-                profiles.forEachIndexed { itemIndex, profile ->
-                    SelectableDropdownMenuItem(
-                        text = { Text(profile.regionName) },
-                        selected = itemIndex == safeIndex,
-                        onClick = {
-                            if (itemIndex in profiles.indices) {
-                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                onSelectProfile(profiles[itemIndex])
-                            }
-                            expanded = false
-                        },
-                        shapes = MenuDefaults.itemShape(index = itemIndex, count = profiles.size),
-                        selectedLeadingIcon = {
-                            Icon(
-                                Icons.Filled.Check,
-                                contentDescription = null,
-                                modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                            )
-                        },
+        ExpressiveMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            anchorOffset = pressOffset,
+        ) {
+            SelectableDropdownMenuItem(
+                text = { Text(stringResource(R.string.home_game_disabled)) },
+                selected = isDisabled,
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                    onDisable()
+                    expanded = false
+                },
+                shapes = MenuDefaults.itemShape(index = 0, count = menuItemCount),
+                selectedLeadingIcon = {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
                     )
-                }
+                },
+            )
+
+            profiles.forEachIndexed { itemIndex, profile ->
+                SelectableDropdownMenuItem(
+                    text = { Text(profile.regionName) },
+                    selected = !isDisabled && itemIndex == safeIndex,
+                    onClick = {
+                        if (itemIndex in profiles.indices) {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onSelectProfile(profiles[itemIndex])
+                        }
+                        expanded = false
+                    },
+                    shapes = MenuDefaults.itemShape(index = itemIndex + 1, count = menuItemCount),
+                    selectedLeadingIcon = {
+                        Icon(
+                            Icons.Filled.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                        )
+                    },
+                )
             }
         }
     }

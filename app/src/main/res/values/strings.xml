@@ -9,6 +9,7 @@
     <string name="home_games">Games</string>
     <string name="home_no_games_found">No supported games found</string>
     <string name="home_loading_games">Loading games…</string>
+    <string name="home_game_disabled">Disabled</string>
 
     <!-- Account Status -->
     <string name="account_status_no_login">No account</string>

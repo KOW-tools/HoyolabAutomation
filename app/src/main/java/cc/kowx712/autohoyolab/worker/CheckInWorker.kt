@@ -172,20 +172,34 @@ class CheckInWorker(
         // Group by game to handle multiple servers
         val gamesByGameId = allGameProfiles.groupBy { it.first.id }
 
+        if (gamesByGameId.isEmpty()) {
+            Log.w(TAG, "No supported games found")
+            notifier.showNoGamesNotification()
+            notifier.dismissNetworkErrorNotification()
+            notifier.dismissProgressNotification()
+            return Result.success()
+        }
+
         // Load user preferences
         val preferences = database.gameProfilePreferenceDao().getAllPreferences()
-        val preferenceMap = preferences.associate { it.gameId to it.selectedGameUid }
+        val preferenceMap = preferences.associateBy { it.gameId }
 
         // Select one profile per game based on preference or priority
         val gamesToCheckIn = gamesByGameId.mapNotNull { (gameId, profiles) ->
             if (profiles.isEmpty()) return@mapNotNull null
+
+            val preference = preferenceMap[gameId]
+            if (preference?.isDisabled == true) {
+                Log.d(TAG, "Skipping disabled game: $gameId")
+                return@mapNotNull null
+            }
 
             val selected = if (profiles.size == 1) {
                 // Only one server, use it
                 profiles.first()
             } else {
                 // Multiple servers: check preference first
-                val preferredUid = preferenceMap[gameId]
+                val preferredUid = preference?.selectedGameUid
                 if (preferredUid != null) {
                     // User has preference, use it
                     profiles.firstOrNull { it.second.gameUid == preferredUid }
@@ -204,8 +218,7 @@ class CheckInWorker(
         }
 
         if (gamesToCheckIn.isEmpty()) {
-            Log.w(TAG, "No supported games found")
-            notifier.showNoGamesNotification()
+            Log.d(TAG, "All games are disabled, skipping check-in")
             notifier.dismissNetworkErrorNotification()
             notifier.dismissProgressNotification()
             return Result.success()
